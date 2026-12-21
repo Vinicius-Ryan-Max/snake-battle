@@ -1,0 +1,526 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake Battle - Duelo de Cobras</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background: #090e1a;
+    color: white;
+    font-family: Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.game {
+    width: 100%;
+    max-width: 850px;
+    text-align: center;
+}
+
+h1 {
+    font-size: 38px;
+    margin-bottom: 5px;
+    color: #fff;
+}
+
+h1 span {
+    color: #39e879;
+}
+
+.subtitle {
+    color: #929db2;
+    margin-bottom: 25px;
+}
+
+.players {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    margin-bottom: 15px;
+}
+
+.player {
+    flex: 1;
+    padding: 15px;
+    border-radius: 12px;
+    background: #151e30;
+}
+
+.green {
+    border: 1px solid #39e879;
+    color: #39e879;
+}
+
+.blue {
+    border: 1px solid #438bff;
+    color: #438bff;
+}
+
+.score {
+    font-size: 30px;
+    font-weight: bold;
+}
+
+.arena {
+    position: relative;
+    background: #101827;
+    border: 3px solid #29364c;
+    border-radius: 12px;
+    overflow: hidden;
+    line-height: 0;
+}
+
+canvas {
+    width: 100%;
+    display: block;
+}
+
+.overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 10, 20, .88);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    line-height: normal;
+}
+
+.overlay h2 {
+    font-size: 32px;
+    margin-bottom: 10px;
+}
+
+.overlay p {
+    color: #c1cad9;
+    line-height: 1.6;
+}
+
+button {
+    background: #39e879;
+    border: none;
+    padding: 14px 30px;
+    border-radius: 9px;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+    color: #07130b;
+    margin-top: 15px;
+}
+
+button:hover {
+    transform: scale(1.04);
+}
+
+.controls {
+    display: flex;
+    justify-content: space-around;
+    gap: 15px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+}
+
+.controls div {
+    background: #151e30;
+    border-radius: 10px;
+    padding: 14px;
+    flex: 1;
+    min-width: 180px;
+    line-height: 1.7;
+}
+
+.controls strong {
+    color: white;
+}
+
+.footer {
+    color: #68768d;
+    font-size: 12px;
+    margin-top: 20px;
+}
+
+@media(max-width: 500px) {
+    h1 { font-size: 28px; }
+    .score { font-size: 24px; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+    <h1>🐍 SNAKE <span>BATTLE</span></h1>
+    <p class="subtitle">DOIS JOGADORES. UMA ARENA. APENAS UM VENCEDOR.</p>
+
+    <div class="players">
+        <div class="player green">
+            <strong>JOGADOR 1</strong>
+            <div class="score" id="score1">0</div>
+            <small>VERDE</small>
+        </div>
+
+        <div class="player blue">
+            <strong>JOGADOR 2</strong>
+            <div class="score" id="score2">0</div>
+            <small>AZUL</small>
+        </div>
+    </div>
+
+    <div class="arena">
+        <canvas id="canvas" width="800" height="500"></canvas>
+
+        <div class="overlay" id="overlay">
+            <h2 id="message">🐍 SNAKE BATTLE</h2>
+            <p id="description">
+                Prepare-se para o duelo!<br>
+                Sobreviva e elimine seu adversário.
+            </p>
+            <button id="startButton" onclick="startGame()">
+                COMEÇAR PARTIDA
+            </button>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div>
+            <strong style="color:#39e879">🟢 JOGADOR 1</strong><br>
+            Movimentação: ⬆ ⬇ ⬅ ➡
+        </div>
+
+        <div>
+            <strong style="color:#438bff">🔵 JOGADOR 2</strong><br>
+            Movimentação: W A S D
+        </div>
+    </div>
+
+    <button onclick="resetGame()">↻ REINICIAR JOGO</button>
+
+    <div class="footer">
+        SNAKE BATTLE © 2026 - QUE VENÇA O MELHOR!
+    </div>
+
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const SIZE = 20;
+const COLS = canvas.width / SIZE;
+const ROWS = canvas.height / SIZE;
+
+let snake1, snake2;
+let food;
+let score1 = 0;
+let score2 = 0;
+let running = false;
+let gameLoop;
+let speed = 130;
+
+const directions = {
+    ArrowUp:    {x: 0, y: -1},
+    ArrowDown:  {x: 0, y: 1},
+    ArrowLeft:  {x: -1, y: 0},
+    ArrowRight: {x: 1, y: 0},
+
+    w: {x: 0, y: -1},
+    s: {x: 0, y: 1},
+    a: {x: -1, y: 0},
+    d: {x: 1, y: 0}
+};
+
+function createSnake(x, y, direction, color) {
+    return {
+        body: [
+            {x, y},
+            {x: x - direction.x, y: y - direction.y},
+            {x: x - direction.x * 2, y: y - direction.y * 2}
+        ],
+        direction,
+        nextDirection: direction,
+        color,
+        alive: true
+    };
+}
+
+function resetGame() {
+    clearInterval(gameLoop);
+    running = false;
+    speed = 130;
+
+    snake1 = createSnake(8, 12, {x: 1, y: 0}, "#39e879");
+    snake2 = createSnake(31, 12, {x: -1, y: 0}, "#438bff");
+
+    score1 = 0;
+    score2 = 0;
+
+    updateScores();
+    spawnFood();
+    draw();
+
+    document.getElementById("overlay").style.display = "flex";
+    document.getElementById("message").textContent = "🐍 SNAKE BATTLE";
+    document.getElementById("description").innerHTML =
+        "Prepare-se para o duelo!<br>Sobreviva e elimine seu adversário.";
+    document.getElementById("startButton").textContent = "COMEÇAR PARTIDA";
+}
+
+function startGame() {
+    if (running) return;
+
+    resetGame();
+    running = true;
+
+    document.getElementById("overlay").style.display = "none";
+
+    gameLoop = setInterval(update, speed);
+}
+
+document.addEventListener("keydown", function(event) {
+    const key = event.key.length === 1
+        ? event.key.toLowerCase()
+        : event.key;
+
+    if (directions[key]) {
+        event.preventDefault();
+
+        const direction = directions[key];
+
+        let snake = ["w", "a", "s", "d"].includes(key)
+            ? snake2
+            : snake1;
+
+        if (
+            direction.x !== -snake.direction.x ||
+            direction.y !== -snake.direction.y
+        ) {
+            snake.nextDirection = direction;
+        }
+    }
+
+    if (event.key === "Enter" && !running) {
+        startGame();
+    }
+});
+
+function spawnFood() {
+    do {
+        food = {
+            x: Math.floor(Math.random() * COLS),
+            y: Math.floor(Math.random() * ROWS)
+        };
+    } while (
+        snake1.body.some(p => p.x === food.x && p.y === food.y) ||
+        snake2.body.some(p => p.x === food.x && p.y === food.y)
+    );
+}
+
+function update() {
+    if (!running) return;
+
+    const snakes = [snake1, snake2];
+
+    snakes.forEach(snake => {
+        snake.direction = snake.nextDirection;
+    });
+
+    const heads = snakes.map(snake => ({
+        x: snake.body[0].x + snake.direction.x,
+        y: snake.body[0].y + snake.direction.y
+    }));
+
+    const grows = snakes.map((snake, i) =>
+        heads[i].x === food.x && heads[i].y === food.y
+    );
+
+    const newBodies = snakes.map((snake, i) => {
+        const body = [heads[i], ...snake.body];
+
+        if (!grows[i]) body.pop();
+
+        return body;
+    });
+
+    const dead = [false, false];
+
+    snakes.forEach((snake, i) => {
+        const head = heads[i];
+
+        // Bater na parede
+        if (
+            head.x < 0 || head.x >= COLS ||
+            head.y < 0 || head.y >= ROWS
+        ) {
+            dead[i] = true;
+        }
+
+        // Bater no próprio corpo
+        if (
+            newBodies[i].slice(1).some(
+                p => p.x === head.x && p.y === head.y
+            )
+        ) {
+            dead[i] = true;
+        }
+
+        // Bater no corpo do adversário
+        if (
+            newBodies[1-i].slice(1).some(
+                p => p.x === head.x && p.y === head.y
+            )
+        ) {
+            dead[i] = true;
+        }
+    });
+
+    // Colisão entre as duas cabeças
+    if (
+        heads[0].x === heads[1].x &&
+        heads[0].y === heads[1].y
+    ) {
+        dead[0] = true;
+        dead[1] = true;
+    }
+
+    // Troca de posição entre as cabeças
+    if (
+        heads[0].x === snake2.body[0].x &&
+        heads[0].y === snake2.body[0].y &&
+        heads[1].x === snake1.body[0].x &&
+        heads[1].y === snake1.body[0].y
+    ) {
+        dead[0] = true;
+        dead[1] = true;
+    }
+
+    if (dead[0] || dead[1]) {
+        if (dead[0] && dead[1]) {
+            endGame("EMPATE!", "As duas cobras foram eliminadas!");
+        } else if (dead[0]) {
+            endGame("🔵 JOGADOR 2 VENCEU!", "A cobra verde foi eliminada!");
+        } else {
+            endGame("🟢 JOGADOR 1 VENCEU!", "A cobra azul foi eliminada!");
+        }
+        return;
+    }
+
+    snakes.forEach((snake, i) => {
+        snake.body = newBodies[i];
+
+        if (grows[i]) {
+            if (i === 0) score1++;
+            else score2++;
+        }
+    });
+
+    if (grows[0] || grows[1]) {
+        spawnFood();
+        updateScores();
+
+        // Aumenta a dificuldade progressivamente
+        if (speed > 65) {
+            speed -= 3;
+            clearInterval(gameLoop);
+            gameLoop = setInterval(update, speed);
+        }
+    }
+
+    draw();
+}
+
+function updateScores() {
+    document.getElementById("score1").textContent = score1;
+    document.getElementById("score2").textContent = score2;
+}
+
+function endGame(title, description) {
+    running = false;
+    clearInterval(gameLoop);
+
+    document.getElementById("message").textContent = title;
+    document.getElementById("description").textContent = description;
+    document.getElementById("startButton").textContent = "JOGAR NOVAMENTE";
+    document.getElementById("overlay").style.display = "flex";
+}
+
+function draw() {
+    ctx.fillStyle = "#101827";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Grade da arena
+    ctx.strokeStyle = "#1a2638";
+    ctx.lineWidth = 1;
+
+    for (let x = 0; x <= canvas.width; x += SIZE) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+    }
+
+    for (let y = 0; y <= canvas.height; y += SIZE) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+    }
+
+    // Comida
+    ctx.fillStyle = "#ff4757";
+    ctx.shadowColor = "#ff4757";
+    ctx.shadowBlur = 15;
+
+    ctx.beginPath();
+    ctx.arc(
+        food.x * SIZE + SIZE/2,
+        food.y * SIZE + SIZE/2,
+        SIZE/2 - 3,
+        0,
+        Math.PI * 2
+    );
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    drawSnake(snake1);
+    drawSnake(snake2);
+}
+
+function drawSnake(snake) {
+    snake.body.forEach((part, index) => {
+        ctx.fillStyle = snake.color;
+        ctx.shadowColor = snake.color;
+        ctx.shadowBlur = index === 0 ? 12 : 4;
+
+        ctx.beginPath();
+        ctx.roundRect(
+            part.x * SIZE + 2,
+            part.y * SIZE + 2,
+            SIZE - 4,
+            SIZE - 4,
+            5
+        );
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+    });
+}
+
+resetGame();
+</script>
+
+</body>
+</html>
